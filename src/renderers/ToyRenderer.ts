@@ -1,6 +1,6 @@
 import { RenderState, VesselKind } from '../types';
 import { StageRenderer } from './StageRenderer';
-import { drawSharedFeedback2D, easeOutCubic } from './renderEffects';
+import { drawSharedFeedback2D, easeOutCubic, roundRectPath } from './renderEffects';
 
 /** 风格四：新粗野主义 × 复古窗口拼贴风（bilibili.com/toy/intro 同款精修版） */
 export class ToyRenderer implements StageRenderer {
@@ -224,7 +224,7 @@ export class ToyRenderer implements StageRenderer {
     ctx.fillStyle = '#fce055';
     ctx.fillRect(-r * 0.52, -r - 4, r * 1.04, 8); ctx.strokeRect(-r * 0.52, -r - 4, r * 1.04, 8);
     ctx.fillStyle = color;
-    ctx.beginPath(); ctx.roundRect(-r * 1.1, -r + 4, r * 2.2, r * 1.85, r * 0.72); ctx.fill(); ctx.stroke();
+    roundRectPath(ctx, -r * 1.1, -r + 4, r * 2.2, r * 1.85, r * 0.72); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#ffd9e5'; ctx.fillRect(-r * 0.65, -r * 0.45, 7, 16);
     ctx.fillStyle = '#fce055';
     ctx.fillRect(-r * 0.45, r * 0.9, r * 0.9, 7); ctx.strokeRect(-r * 0.45, r * 0.9, r * 0.9, 7);

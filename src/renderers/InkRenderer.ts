@@ -1,6 +1,6 @@
 import { RenderState, VesselKind } from '../types';
 import { StageRenderer } from './StageRenderer';
-import { drawFloatingDust, drawSharedFeedback2D, easeOutCubic } from './renderEffects';
+import { drawFloatingDust, drawSharedFeedback2D, easeOutCubic, roundRectPath } from './renderEffects';
 
 /** 风格一：国风工笔水墨 × 宣纸印章风（精修大厅全景 + 丝滑工笔卷轴） */
 export class InkRenderer implements StageRenderer {
@@ -486,7 +486,7 @@ export class InkRenderer implements StageRenderer {
     ctx.fillRect(-40, 8, 9, 58); ctx.strokeRect(-40, 8, 9, 58);
 
     ctx.fillStyle = '#f2caa8'; ctx.strokeStyle = '#5c3c28'; ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.roundRect(-34, 14, 34, 24, 9); ctx.fill(); ctx.stroke();
+    roundRectPath(ctx, -34, 14, 34, 24, 9); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.ellipse(-10, 12, 11, 6, -0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
     this.drawVessel(ctx, 0, 0, vessel, false, slosh, time, W > 340 ? 1 : 0.92);
@@ -529,7 +529,7 @@ export class InkRenderer implements StageRenderer {
     ctx.fillRect(33, 8, 9, 60); ctx.strokeRect(33, 8, 9, 60);
 
     ctx.fillStyle = '#f2caa8'; ctx.strokeStyle = '#5c3c28'; ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.roundRect(2, 12, 34, 24, 9); ctx.fill(); ctx.stroke();
+    roundRectPath(ctx, 2, 12, 34, 24, 9); ctx.fill(); ctx.stroke();
 
     this.drawVessel(ctx, 0, 0, vessel, true, slosh, time, W > 340 ? 1 : 0.92);
     ctx.restore();

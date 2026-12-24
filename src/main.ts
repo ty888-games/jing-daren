@@ -1,7 +1,10 @@
 import './styles/base.css';
 import './styles/themes.css';
 import { SoundEngine } from './audio/SoundEngine';
-import { GameEngine } from './game/GameEngine';
+import { ACHIEVEMENTS_STORAGE_KEY } from './config/achievements';
+import { BEST_CAREER_KEY, BEST_DAILY_PREFIX, GameEngine } from './game/GameEngine';
+import { getInitialDailySeed } from './game/rng';
+import { platform } from './platform/PlatformAdapter';
 import { Banquet3DRenderer } from './renderers/Banquet3DRenderer';
 import { InkRenderer } from './renderers/InkRenderer';
 import { PixelRenderer } from './renderers/PixelRenderer';
@@ -13,12 +16,10 @@ import { HudController } from './ui/HudController';
 const THEME_STORAGE_KEY = 'jing_daren_theme_v1';
 
 function loadInitialTheme(): ThemeId {
-  try {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === 'ink' || saved === 'banquet3d' || saved === 'pixel' || saved === 'toy') {
-      return saved;
-    }
-  } catch { /* ignore */ }
+  const saved = platform.storageGet(THEME_STORAGE_KEY);
+  if (saved === 'ink' || saved === 'banquet3d' || saved === 'pixel' || saved === 'toy') {
+    return saved;
+  }
   return 'ink';
 }
 
@@ -32,11 +33,23 @@ function createRenderer(theme: ThemeId, container: HTMLElement): StageRenderer {
   }
 }
 
-function bootstrap(): void {
+async function bootstrap(): Promise<void> {
   const appRoot = document.getElementById('app');
   if (!appRoot) return;
 
+  // 预热异步平台存储（如小红书 9.46+ Storage API）
+  const seed = getInitialDailySeed();
+  await platform.preloadStorageKeys([
+    THEME_STORAGE_KEY,
+    'jing_daren_sound',
+    'jing_daren_voice',
+    ACHIEVEMENTS_STORAGE_KEY,
+    BEST_CAREER_KEY,
+    `${BEST_DAILY_PREFIX}${seed}`,
+  ]);
+
   const sound = new SoundEngine();
+  sound.syncFromStorage();
   let renderer: StageRenderer | null = null;
   let lastState: ReturnType<GameEngine['getRenderState']> | null = null;
 
@@ -64,11 +77,7 @@ function bootstrap(): void {
     onToggleSound: () => sound.toggle(),
     onToggleVoice: () => sound.toggleVoice(),
     onReturnTitle: () => engine.returnToTitle(),
-    onCopyDailyLink: () => {
-      const url = new URL(window.location.href);
-      url.searchParams.set('seed', engine.getDailySeed());
-      navigator.clipboard?.writeText(url.toString()).catch(() => {});
-    },
+    onCopyDailyLink: () => platform.shareChallenge(engine.getDailySeed()),
     getBestDepth: (mode) => engine.getBestDepth(mode),
     getUnlockedIds: () => engine.getUnlockedIds(),
     getDailySeed: () => engine.getDailySeed(),
@@ -79,7 +88,6 @@ function bootstrap(): void {
   const stageContainer = hud.getStageContainer();
   const touchZone = hud.getTouchZone();
   const pressPad = hud.getPressPadButton();
-
   let cachedStageRect = stageContainer.getBoundingClientRect();
 
   function resizeStage(): void {
@@ -92,7 +100,7 @@ function bootstrap(): void {
   }
 
   function switchTheme(theme: ThemeId): void {
-    try { localStorage.setItem(THEME_STORAGE_KEY, theme); } catch { /* ignore */ }
+    platform.storageSet(THEME_STORAGE_KEY, theme);
     hud.setTheme(theme);
     engine.setTheme(theme);
     if (renderer) {
@@ -110,8 +118,10 @@ function bootstrap(): void {
   engine.returnToTitle();
 
   window.addEventListener('resize', resizeStage);
-  const ro = new ResizeObserver(() => resizeStage());
-  ro.observe(stageContainer);
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => resizeStage());
+    ro.observe(stageContainer);
+  }
 
   // 触控输入：支持「长按加速」+「向下拖拽微调」双操控，且支持底部实体大按键
   const p1Pointers = new Set<number>();
@@ -132,7 +142,6 @@ function bootstrap(): void {
   document.addEventListener('gesturestart', (e) => e.preventDefault());
 
   const bindPressTarget = (el: HTMLElement, forceP1: boolean) => {
-    // 针对 iOS Safari / 微信内置浏览器 / 安卓 Chrome：局内 touchstart/touchmove 阻止默认选择与放大
     const blockTouchDefault = (e: TouchEvent) => {
       if (engine.getPhase() !== 'title' && engine.getPhase() !== 'gameover' && engine.getPhase() !== 'duel_over') {
         e.preventDefault();
@@ -212,14 +221,31 @@ function bootstrap(): void {
     if (e.code === 'KeyW') engine.setHoldingP2(false);
   });
 
+  // 页面不可见时暂停主循环，恢复后重置时间戳避免补算大帧（符合小工具性能规范）
+  let rafId = 0;
   let lastTs = performance.now();
   const loop = (ts: number) => {
     const dt = (ts - lastTs) / 1000;
     lastTs = ts;
     engine.update(dt);
-    requestAnimationFrame(loop);
+    rafId = requestAnimationFrame(loop);
   };
-  requestAnimationFrame(loop);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      engine.setHoldingP1(false);
+      engine.setHoldingP2(false);
+    } else if (!rafId) {
+      lastTs = performance.now();
+      rafId = requestAnimationFrame(loop);
+    }
+  });
+
+  rafId = requestAnimationFrame(loop);
 }
 
 bootstrap();

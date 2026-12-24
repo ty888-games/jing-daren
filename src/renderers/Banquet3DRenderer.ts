@@ -9,6 +9,7 @@ const CM_TO_WORLD = 0.088;
 export class Banquet3DRenderer implements StageRenderer {
   readonly theme = 'banquet3d' as const;
   private renderer: THREE.WebGLRenderer | null = null;
+  private contextLost = false;
   private fallbackCanvas: HTMLCanvasElement | null = null;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
@@ -49,10 +50,17 @@ export class Banquet3DRenderer implements StageRenderer {
         preserveDrawingBuffer: true,
         powerPreference: 'high-performance',
       });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.22;
       renderer.domElement.className = 'stage-canvas';
+      renderer.domElement.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        this.contextLost = true;
+      });
+      renderer.domElement.addEventListener('webglcontextrestored', () => {
+        this.contextLost = false;
+      });
       container.appendChild(renderer.domElement);
       this.renderer = renderer;
     } catch {
@@ -324,7 +332,7 @@ export class Banquet3DRenderer implements StageRenderer {
   }
 
   render(state: RenderState): void {
-    if (!this.renderer) {
+    if (!this.renderer || this.contextLost) {
       if (this.fallbackCanvas) {
         const g = this.fallbackCanvas.getContext('2d');
         if (g) {

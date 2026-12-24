@@ -19,9 +19,10 @@ import { getDepthZone } from '../config/depths';
 import { EMPEROR_RANK, getBossRank, getPlayerRank } from '../config/ranks';
 import { SoundEngine } from '../audio/SoundEngine';
 import { getInitialDailySeed, getTodaySeed, SeededRng } from './rng';
+import { platform } from '../platform/PlatformAdapter';
 
-const BEST_CAREER_KEY = 'guan_kanpai_best_career_v1';
-const BEST_DAILY_PREFIX = 'guan_kanpai_best_daily_v1_';
+export const BEST_CAREER_KEY = 'guan_kanpai_best_career_v1';
+export const BEST_DAILY_PREFIX = 'guan_kanpai_best_daily_v1_';
 
 export interface EngineCallbacks {
   onStateChange: (state: RenderState) => void;
@@ -151,16 +152,12 @@ export class GameEngine {
     this.reloadBestCaches();
   }
 
-  private reloadBestCaches(): void {
-    try {
-      const cVal = Number(localStorage.getItem(BEST_CAREER_KEY) || '0');
-      this.cachedCareerBest = Number.isFinite(cVal) ? cVal : 0;
-      const dVal = Number(localStorage.getItem(`${BEST_DAILY_PREFIX}${this.dailySeed}`) || '0');
-      this.cachedDailyBest = Number.isFinite(dVal) ? dVal : 0;
-    } catch {
-      this.cachedCareerBest = 0;
-      this.cachedDailyBest = 0;
-    }
+  reloadBestCaches(): void {
+    const cVal = Number(platform.storageGet(BEST_CAREER_KEY) || '0');
+    this.cachedCareerBest = Number.isFinite(cVal) ? cVal : 0;
+    const dVal = Number(platform.storageGet(`${BEST_DAILY_PREFIX}${this.dailySeed}`) || '0');
+    this.cachedDailyBest = Number.isFinite(dVal) ? dVal : 0;
+    this.unlocked = loadUnlockedAchievements();
   }
 
   setTheme(theme: ThemeId): void {
@@ -188,10 +185,8 @@ export class GameEngine {
     if (rounded > prev) {
       if (mode === 'daily') this.cachedDailyBest = rounded;
       else this.cachedCareerBest = rounded;
-      try {
-        const key = mode === 'daily' ? `${BEST_DAILY_PREFIX}${this.dailySeed}` : BEST_CAREER_KEY;
-        localStorage.setItem(key, String(rounded));
-      } catch { /* ignore */ }
+      const key = mode === 'daily' ? `${BEST_DAILY_PREFIX}${this.dailySeed}` : BEST_CAREER_KEY;
+      platform.storageSet(key, String(rounded));
       return true;
     }
     return false;

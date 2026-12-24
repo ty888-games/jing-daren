@@ -1,6 +1,7 @@
 import { ACHIEVEMENTS } from '../config/achievements';
 import { OFFICIAL_RANKS } from '../config/ranks';
 import { EndSummary, GameMode, RenderState, THEME_LIST, ThemeId } from '../types';
+import { platform } from '../platform/PlatformAdapter';
 import { generateShareCard } from './ShareCard';
 
 export interface HudActions {
@@ -9,7 +10,7 @@ export interface HudActions {
   onToggleSound: () => boolean;
   onToggleVoice: () => boolean;
   onReturnTitle: () => void;
-  onCopyDailyLink: () => void;
+  onCopyDailyLink: () => Promise<'shared' | 'copied' | 'manual'>;
   getBestDepth: (mode: GameMode) => number;
   getUnlockedIds: () => Set<string>;
   getDailySeed: () => string;
@@ -59,6 +60,7 @@ export class HudController {
   private helpOverlay: HTMLElement;
   private posterOverlay: HTMLElement;
   private lastSummary: EndSummary | null = null;
+  private lastPosterUrl = '';
   private currentTheme: ThemeId = 'ink';
   private cache: Record<string, string | boolean | number> = {};
 
@@ -306,9 +308,11 @@ export class HudController {
         } else if (act === 'closePoster') {
           this.posterOverlay.classList.add('hidden');
         } else if (act === 'copyDaily') {
-          this.actions.onCopyDailyLink();
-          actionBtn.textContent = '已复制挑战链接!';
-          window.setTimeout(() => { actionBtn.textContent = '复制今日挑战链接'; }, 1800);
+          this.actions.onCopyDailyLink().then((res) => {
+            if (res === 'copied') actionBtn.textContent = '已复制挑战链接!';
+            else if (res === 'shared') actionBtn.textContent = '已发起分享!';
+            else actionBtn.textContent = `今日种子：${this.actions.getDailySeed()}（请手动告知好友）`;
+          });
         }
       }
     });
@@ -627,6 +631,7 @@ export class HudController {
     `;
     this.posterOverlay.classList.remove('hidden');
     const url = await generateShareCard(summary, this.currentTheme);
+    this.lastPosterUrl = url;
     this.posterOverlay.innerHTML = `
       <div class="panel-card">
         <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -634,9 +639,21 @@ export class HudController {
           <button class="icon-btn" data-action="closePoster">关闭</button>
         </div>
         <img class="poster-preview-img" src="${url}" alt="战绩海报" />
-        <a class="primary-btn" style="text-decoration:none;" href="${url}" download="jing-daren-${summary.depthCm}cm.png">保存高清海报 PNG</a>
+        <button class="primary-btn" data-action="savePoster">保存海报至相册</button>
         <div style="text-align:center;font-size:12px;opacity:0.75;">手机端也可长按图片直接保存</div>
       </div>
     `;
+    platform.preparePosterTempFile(url);
+    const saveBtn = this.posterOverlay.querySelector('[data-action="savePoster"]') as HTMLButtonElement | null;
+    if (saveBtn) {
+      platform.bindSavePosterButton(
+        saveBtn,
+        () => this.lastPosterUrl,
+        `jing-daren-${summary.depthCm}cm.png`,
+        (msg) => {
+          saveBtn.textContent = msg;
+        },
+      );
+    }
   }
 }

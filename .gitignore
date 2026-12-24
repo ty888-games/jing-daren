@@ -1,4 +1,7 @@
 node_modules
 dist
+dist-xhs
+dist-douyin
+*.zip
 .DS_Store
 *.local

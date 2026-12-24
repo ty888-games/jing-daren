@@ -1,4 +1,5 @@
 import { AchievementDef } from '../types';
+import { platform } from '../platform/PlatformAdapter';
 
 export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'first_toast', stamp: '初饮', name: '初入官场', desc: '完成首次敬酒碰杯', rarity: 'common' },
@@ -15,11 +16,11 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'underworld_reach', stamp: '九幽', name: '阎王座上宾', desc: '喝穿 650cm 抵达九幽阎王殿', rarity: 'epic' },
 ];
 
-const STORAGE_KEY = 'guan_kanpai_achievements_v1';
+export const ACHIEVEMENTS_STORAGE_KEY = 'guan_kanpai_achievements_v1';
 
 export function loadUnlockedAchievements(): Set<string> {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = platform.storageGet(ACHIEVEMENTS_STORAGE_KEY);
     if (!raw) return new Set();
     const arr = JSON.parse(raw);
     return Array.isArray(arr) ? new Set(arr) : new Set();
@@ -30,7 +31,7 @@ export function loadUnlockedAchievements(): Set<string> {
 
 export function saveUnlockedAchievements(set: Set<string>): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([...set]));
+    platform.storageSet(ACHIEVEMENTS_STORAGE_KEY, JSON.stringify([...set]));
   } catch {
     // 忽略存储受限
   }

@@ -1,3 +1,5 @@
+import { platform } from '../platform/PlatformAdapter';
+
 /** 纯 Web Audio API 古风场景音效引擎 + 五声古筝氛围乐 + 喊酒人声（零外部依赖） */
 export class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -10,13 +12,14 @@ export class SoundEngine {
   private currentZoneId = 'table';
 
   constructor() {
-    try {
-      if (localStorage.getItem('jing_daren_sound') === '0') this.enabled = false;
-      // 默认关闭原生 TTS 以避免主线程卡顿，用户可随时手动开启
-      if (localStorage.getItem('jing_daren_voice') === '1') this.voiceEnabled = true;
-    } catch {
-      // 忽略
-    }
+    this.syncFromStorage();
+  }
+
+  syncFromStorage(): void {
+    if (platform.storageGet('jing_daren_sound') === '0') this.enabled = false;
+    else if (platform.storageGet('jing_daren_sound') === '1') this.enabled = true;
+    // 默认关闭原生 TTS 以避免主线程卡顿，用户可随时手动开启
+    this.voiceEnabled = platform.storageGet('jing_daren_voice') === '1';
   }
 
   isEnabled(): boolean {
@@ -29,11 +32,7 @@ export class SoundEngine {
 
   toggle(): boolean {
     this.enabled = !this.enabled;
-    try {
-      localStorage.setItem('jing_daren_sound', this.enabled ? '1' : '0');
-    } catch {
-      // 忽略
-    }
+    platform.storageSet('jing_daren_sound', this.enabled ? '1' : '0');
     if (this.enabled) {
       this.unlock();
       this.playClick();
@@ -47,11 +46,7 @@ export class SoundEngine {
 
   toggleVoice(): boolean {
     this.voiceEnabled = !this.voiceEnabled;
-    try {
-      localStorage.setItem('jing_daren_voice', this.voiceEnabled ? '1' : '0');
-    } catch {
-      // 忽略
-    }
+    platform.storageSet('jing_daren_voice', this.voiceEnabled ? '1' : '0');
     if (!this.voiceEnabled) {
       this.cancelSpeech();
     } else if (this.enabled) {
@@ -222,13 +217,7 @@ export class SoundEngine {
 
   vibrate(pattern: number | number[]): void {
     if (!this.enabled) return;
-    try {
-      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        navigator.vibrate(pattern);
-      }
-    } catch {
-      // 忽略
-    }
+    platform.vibrate(pattern);
   }
 
   /** 古风玉板按钮轻点声 */

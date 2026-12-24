@@ -43,15 +43,8 @@ export function getTodaySeed(): string {
   return `${y}-${m}-${day}`;
 }
 
+import { platform } from '../platform/PlatformAdapter';
+
 export function getInitialDailySeed(): string {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const seed = params.get('seed');
-    if (seed && seed.trim().length > 0 && seed.length <= 32) {
-      return seed.trim();
-    }
-  } catch {
-    // 忽略
-  }
-  return getTodaySeed();
+  return platform.getDailySeedFromUrl() || getTodaySeed();
 }

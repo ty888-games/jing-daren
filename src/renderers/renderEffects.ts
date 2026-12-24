@@ -5,6 +5,29 @@ export function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - c, 3);
 }
 
+/** 兼容 Chrome 61 / 旧 WebView 的圆角矩形路径（替代 ctx.roundRect） */
+export function roundRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
 /** 绘制 2D 通用高级互动反馈层（触控涟漪、下降速度线、首轮引导手势、碰杯扩散光环） */
 export function drawSharedFeedback2D(
   ctx: CanvasRenderingContext2D,
@@ -99,8 +122,7 @@ export function drawSharedFeedback2D(
     ctx.font = '900 12px "PingFang SC", sans-serif';
     const tw = ctx.measureText(label).width + 18;
     ctx.fillStyle = 'rgba(20, 12, 8, 0.82)';
-    ctx.beginPath();
-    ctx.roundRect(ax - tw / 2, ay + 26, tw, 24, 12);
+    roundRectPath(ctx, ax - tw / 2, ay + 26, tw, 24, 12);
     ctx.fill();
     ctx.strokeStyle = accentColor;
     ctx.lineWidth = 1.6;
