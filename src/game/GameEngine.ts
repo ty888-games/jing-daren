@@ -56,6 +56,7 @@ export class GameEngine {
   private wins = 0;
   private maxRank: RankDef = getBossRank(1);
   private dailySeed = getInitialDailySeed();
+  private dailySeedOverride: string | null = null;
   private rng = new SeededRng();
 
   // 内存缓存最佳纪录（避免每帧同步读写 localStorage 造成卡顿）
@@ -170,6 +171,15 @@ export class GameEngine {
   getPhase(): Phase { return this.phase; }
   getDailySeed(): string { return this.dailySeed; }
 
+  setDailySeedOverride(seed: string | null): void {
+    const cleaned = seed ? seed.trim().slice(0, 32) : '';
+    this.dailySeedOverride = cleaned || null;
+    if (this.dailySeedOverride) {
+      this.dailySeed = this.dailySeedOverride;
+      this.reloadBestCaches();
+    }
+  }
+
   getBestDepth(mode: GameMode = 'career'): number {
     return mode === 'daily' ? this.cachedDailyBest : this.cachedCareerBest;
   }
@@ -210,7 +220,7 @@ export class GameEngine {
     this.sound.playClick();
     this.mode = mode;
     if (mode === 'daily') {
-      this.dailySeed = getInitialDailySeed() || getTodaySeed();
+      this.dailySeed = this.dailySeedOverride || getInitialDailySeed() || getTodaySeed();
       this.reloadBestCaches();
       this.rng = new SeededRng(`daily:${this.dailySeed}`);
     } else {

@@ -8,7 +8,10 @@
     "build": "tsc --noEmit && vite build",
     "build:web": "tsc --noEmit && VITE_PLATFORM=web vite build",
     "build:xhs": "tsc --noEmit && VITE_PLATFORM=xhs vite build",
-    "build:douyin": "tsc --noEmit && VITE_PLATFORM=douyin vite build",
+    "check:douyin": "douyin-interact-bridge-cli check ./douyin-app --json",
+    "build:douyin": "rm -rf ./douyin-app/chunks && tsc --noEmit && vite build --config vite.douyin.config.ts",
+    "pack:douyin": "npm run build:douyin && douyin-interact-bridge-cli pack ./douyin-app --out ./jing-daren-douyin.zip --json",
+    "preview:douyin": "douyin-interact-bridge-cli preview ./jing-daren-douyin.zip --scene feed --no-open",
     "audit:xhs": "node .skill/minitool-zip-builder/scripts/audit_artifact.mjs ./dist-xhs",
     "pack:xhs": "npm run build:xhs && npm run audit:xhs && rm -f ./jing-daren-xhs.zip && (cd dist-xhs && zip -r ../jing-daren-xhs.zip . -x '*.DS_Store' '*.map') && node .skill/minitool-zip-builder/scripts/audit_artifact.mjs ./jing-daren-xhs.zip",
     "preview": "vite preview"

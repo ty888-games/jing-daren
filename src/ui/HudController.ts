@@ -2,10 +2,35 @@ import { ACHIEVEMENTS } from '../config/achievements';
 import { OFFICIAL_RANKS } from '../config/ranks';
 import { EndSummary, GameMode, RenderState, THEME_LIST, ThemeId } from '../types';
 import { platform } from '../platform/PlatformAdapter';
+import {
+  BOARD_CAREER,
+  BOARD_DAILY,
+  LeaderboardResult,
+  RankBoardId,
+  RankPeriod,
+  xhsSocial,
+} from '../platform/XhsSocialService';
 import { generateShareCard } from './ShareCard';
+
+function escapeHtml(raw: string): string {
+  return String(raw || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const RANK_PERIOD_TABS: Array<{ id: RankPeriod; label: string }> = [
+  { id: 'day', label: '今日' },
+  { id: 'week', label: '本周' },
+  { id: 'month', label: '本月' },
+  { id: 'all', label: '全民总榜' },
+];
 
 export interface HudActions {
   onStartMode: (mode: GameMode) => void;
+  onAcceptChallenge?: (mode: GameMode, seed: string) => void;
   onSelectTheme: (theme: ThemeId) => void;
   onToggleSound: () => boolean;
   onToggleVoice: () => boolean;
@@ -57,10 +82,17 @@ export class HudController {
   private resultOverlay: HTMLElement;
   private achOverlay: HTMLElement;
   private rankOverlay: HTMLElement;
+  private leaderboardOverlay: HTMLElement;
   private helpOverlay: HTMLElement;
   private posterOverlay: HTMLElement;
+  private challengeBannerEl: HTMLElement | null = null;
   private lastSummary: EndSummary | null = null;
   private lastPosterUrl = '';
+  private lastAiCritique = '';
+  private lastResultToken = 0;
+  private activeBoard: RankBoardId = BOARD_CAREER;
+  private activePeriod: RankPeriod = 'day';
+  private leaderboardReqSeq = 0;
   private currentTheme: ThemeId = 'ink';
   private cache: Record<string, string | boolean | number> = {};
 
@@ -113,9 +145,14 @@ export class HudController {
               <h1 class="lobby-main-title">敬大人</h1>
               <div><span class="lobby-tagline">九品十八阶 · 伴君如伴虎</span></div>
             </div>
+            <button class="challenge-banner hidden" data-el="challengeBanner" data-action="acceptChallenge" type="button"></button>
           </div>
 
           <div class="lobby-side-dock">
+            <button class="dock-btn hidden" data-el="dockLeaderboardBtn" data-action="openLeaderboard">
+              <span class="dock-icon">榜</span>
+              <span class="dock-label">全民排行</span>
+            </button>
             <button class="dock-btn" data-action="openAch">
               <span class="dock-icon">印</span>
               <span class="dock-label" data-el="dockAchLabel">图鉴 0/12</span>
@@ -127,6 +164,10 @@ export class HudController {
             <button class="dock-btn" data-action="openHelp">
               <span class="dock-icon">礼</span>
               <span class="dock-label">玩法</span>
+            </button>
+            <button class="dock-btn hidden" data-el="dockShareBtn" data-action="shareTool">
+              <span class="dock-icon">邀</span>
+              <span class="dock-label">约友拼酒</span>
             </button>
           </div>
 
@@ -199,6 +240,7 @@ export class HudController {
         <div class="overlay-backdrop hidden" data-el="resultOverlay"></div>
         <div class="overlay-backdrop hidden" data-el="achOverlay"></div>
         <div class="overlay-backdrop hidden" data-el="rankOverlay"></div>
+        <div class="overlay-backdrop hidden" data-el="leaderboardOverlay"></div>
         <div class="overlay-backdrop hidden" data-el="helpOverlay"></div>
         <div class="overlay-backdrop hidden" data-el="posterOverlay"></div>
 
@@ -237,8 +279,10 @@ export class HudController {
     this.resultOverlay = appRoot.querySelector('[data-el="resultOverlay"]')!;
     this.achOverlay = appRoot.querySelector('[data-el="achOverlay"]')!;
     this.rankOverlay = appRoot.querySelector('[data-el="rankOverlay"]')!;
+    this.leaderboardOverlay = appRoot.querySelector('[data-el="leaderboardOverlay"]')!;
     this.helpOverlay = appRoot.querySelector('[data-el="helpOverlay"]')!;
     this.posterOverlay = appRoot.querySelector('[data-el="posterOverlay"]')!;
+    this.challengeBannerEl = appRoot.querySelector('[data-el="challengeBanner"]');
 
     const dateEl = appRoot.querySelector('[data-el="dailyDate"]');
     if (dateEl) dateEl.textContent = actions.getDailySeed().slice(5);
@@ -247,6 +291,24 @@ export class HudController {
     this.bindStaticEvents();
     this.syncSoundLabels();
     this.refreshLobbyMeta();
+    this.refreshSocialEntries();
+  }
+
+  refreshSocialEntries(): void {
+    const lbBtn = this.root.querySelector('[data-el="dockLeaderboardBtn"]');
+    if (lbBtn) lbBtn.classList.toggle('hidden', !(platform.isXhs && xhsSocial.isRankAvailable()));
+    const shareBtn = this.root.querySelector('[data-el="dockShareBtn"]');
+    if (shareBtn) shareBtn.classList.toggle('hidden', !(platform.isXhs && xhsSocial.isShareAvailable()));
+    if (this.challengeBannerEl) {
+      const snap = platform.isXhs ? xhsSocial.getChallengeSnapshot() : null;
+      if (snap) {
+        const modeTxt = snap.mode === 'daily' ? `每日御宴(${snap.seed})` : '仕途无尽';
+        this.challengeBannerEl.textContent = `收到战书：好友在${modeTxt}压到 ${snap.depth}cm · 点此应战`;
+        this.challengeBannerEl.classList.remove('hidden');
+      } else {
+        this.challengeBannerEl.classList.add('hidden');
+      }
+    }
   }
 
   getStageContainer(): HTMLElement { return this.stageLayer; }
@@ -299,6 +361,41 @@ export class HudController {
           this.openRanks();
         } else if (act === 'closeRanks') {
           this.rankOverlay.classList.add('hidden');
+        } else if (act === 'openLeaderboard') {
+          this.openLeaderboard(this.activeBoard, this.activePeriod, false);
+        } else if (act === 'closeLeaderboard') {
+          this.leaderboardOverlay.classList.add('hidden');
+        } else if (act === 'refreshLeaderboard') {
+          this.openLeaderboard(this.activeBoard, this.activePeriod, true);
+        } else if (act === 'lbBoard') {
+          const b = Number(actionBtn.dataset.board) === BOARD_DAILY ? BOARD_DAILY : BOARD_CAREER;
+          this.openLeaderboard(b, this.activePeriod, false);
+        } else if (act === 'lbPeriod') {
+          const p = actionBtn.dataset.period as RankPeriod;
+          if (p === 'all' || p === 'month' || p === 'week' || p === 'day') {
+            this.openLeaderboard(this.activeBoard, p, false);
+          }
+        } else if (act === 'shareTool') {
+          const labelEl = actionBtn.querySelector('.dock-label') as HTMLElement | null;
+          xhsSocial.shareMiniToolCard().then((res) => {
+            if (labelEl) {
+              const old = labelEl.textContent || '约友拼酒';
+              labelEl.textContent = res.ok ? '已唤起' : '暂不可用';
+              window.setTimeout(() => { labelEl.textContent = old; }, 1800);
+            }
+          });
+        } else if (act === 'acceptChallenge') {
+          const snap = xhsSocial.getChallengeSnapshot();
+          if (snap) {
+            xhsSocial.clearChallengeSnapshot();
+            this.refreshSocialEntries();
+            this.hideOverlays();
+            if (this.actions.onAcceptChallenge) {
+              this.actions.onAcceptChallenge(snap.mode, snap.seed);
+            } else {
+              this.actions.onStartMode(snap.mode);
+            }
+          }
         } else if (act === 'openHelp') {
           this.openHelp();
         } else if (act === 'closeHelp') {
@@ -312,6 +409,19 @@ export class HudController {
             if (res === 'copied') actionBtn.textContent = '已复制挑战链接!';
             else if (res === 'shared') actionBtn.textContent = '已发起分享!';
             else actionBtn.textContent = `今日种子：${this.actions.getDailySeed()}（请手动告知好友）`;
+          });
+        } else if (act === 'askAiCritique' && this.lastSummary) {
+          this.handleAskAiCritique(actionBtn as HTMLButtonElement);
+        } else if (act === 'commentPk' && this.lastSummary) {
+          this.handleCommentPk(actionBtn as HTMLButtonElement);
+        } else if (act === 'postNote' && this.lastSummary) {
+          this.handlePostNote(actionBtn as HTMLButtonElement);
+        } else if (act === 'sharePosterImage' && this.lastPosterUrl) {
+          const btn = actionBtn as HTMLButtonElement;
+          btn.disabled = true;
+          xhsSocial.shareMiniToolCard(this.lastPosterUrl).then((res) => {
+            btn.textContent = res.message;
+            btn.disabled = false;
           });
         }
       }
@@ -350,6 +460,7 @@ export class HudController {
     this.resultOverlay.classList.add('hidden');
     this.achOverlay.classList.add('hidden');
     this.rankOverlay.classList.add('hidden');
+    this.leaderboardOverlay.classList.add('hidden');
     this.helpOverlay.classList.add('hidden');
     this.posterOverlay.classList.add('hidden');
   }
@@ -484,9 +595,17 @@ export class HudController {
 
   showResult(summary: EndSummary): void {
     this.lastSummary = summary;
+    this.lastPosterUrl = '';
+    this.lastAiCritique = '';
+    const token = ++this.lastResultToken;
     const isDuel = summary.mode === 'duel';
+    const isXhs = platform.isXhs;
+    const targetBoard: RankBoardId = summary.mode === 'daily' ? BOARD_DAILY : BOARD_CAREER;
+    const showRankBadge = isXhs && !isDuel && xhsSocial.isRankAvailable();
+    const showAiBtn = isXhs && xhsSocial.isAiAvailable();
+    const showCommentPk = isXhs && xhsSocial.isCommentAvailable();
     const newAchHtml = summary.newlyUnlocked.length > 0
-      ? `<div class="new-badge-strip">${summary.newlyUnlocked.map((a) => `<span class="ach-toast">新印章：${a.name}</span>`).join('')}</div>`
+      ? `<div class="new-badge-strip">${summary.newlyUnlocked.map((a) => `<span class="ach-toast">新印章：${escapeHtml(a.name)}</span>`).join('')}</div>`
       : '';
 
     this.resultOverlay.innerHTML = `
@@ -499,21 +618,40 @@ export class HudController {
         <div class="result-header">
           <div>
             <div style="font-size:12px;font-weight:800;opacity:0.8;">${
-              isDuel ? '双人同屏对决结束' : summary.mode === 'daily' ? `每日御宴 · ${summary.dailySeed}` : '散席结算'
+              isDuel ? '双人同屏对决结束' : summary.mode === 'daily' ? `每日御宴 · ${escapeHtml(summary.dailySeed)}` : '散席结算'
             }${summary.isNewBest ? ' · 刷新纪录!' : ''}</div>
-            <div class="result-depth">${isDuel ? (summary.duelScore || '') : `${summary.depthCm}cm`}</div>
-            <div class="result-title-tag">${summary.endTitle}</div>
+            <div class="result-depth">${isDuel ? escapeHtml(summary.duelScore || '') : `${summary.depthCm}cm`}</div>
+            <div class="result-title-tag">${escapeHtml(summary.endTitle)}</div>
           </div>
           ${summary.snapshotUrl ? `<img class="result-thumb" src="${summary.snapshotUrl}" alt="定格画面" />` : ''}
         </div>
 
+        ${
+          showRankBadge
+            ? `<div class="rank-live-bar" data-el="resultRankBar">
+                <span data-el="resultRankText">正在同步全民榜成绩…</span>
+                <button class="rank-mini-link" data-action="openLeaderboard" type="button">看全榜 →</button>
+              </div>`
+            : ''
+        }
+
         <div class="result-quote">
-          ${isDuel ? summary.bossLine : `${summary.reason === 'high' ? '大不敬' : '落空'}（差 ${summary.diffCm}cm）：「${summary.bossLine}」`}
+          ${isDuel ? escapeHtml(summary.bossLine) : `${summary.reason === 'high' ? '大不敬' : '落空'}（差 ${summary.diffCm}cm）：「${escapeHtml(summary.bossLine)}」`}
         </div>
 
+        ${
+          showAiBtn
+            ? `<div class="ai-critique-box hidden" data-el="aiCritiqueBox">
+                <div class="ai-critique-head">礼部尚书赐评</div>
+                <div class="ai-critique-text" data-el="aiCritiqueText"></div>
+                <div class="ai-critique-note" data-el="aiCritiqueNote"></div>
+              </div>`
+            : ''
+        }
+
         <div class="result-stats">
-          <div class="stat-cell"><div class="stat-val">${summary.zone.name}</div><div class="stat-lbl">到达深度</div></div>
-          <div class="stat-cell"><div class="stat-val">${isDuel ? (summary.duelWinner === 'p1' ? '下席' : '上席') : summary.maxRank.title}</div><div class="stat-lbl">${isDuel ? '获胜方' : '最高上官'}</div></div>
+          <div class="stat-cell"><div class="stat-val">${escapeHtml(summary.zone.name)}</div><div class="stat-lbl">到达深度</div></div>
+          <div class="stat-cell"><div class="stat-val">${isDuel ? (summary.duelWinner === 'p1' ? '下席' : '上席') : escapeHtml(summary.maxRank.title)}</div><div class="stat-lbl">${isDuel ? '获胜方' : '最高上官'}</div></div>
           <div class="stat-cell"><div class="stat-val">${summary.wins}</div><div class="stat-lbl">成功敬酒</div></div>
         </div>
 
@@ -522,16 +660,201 @@ export class HudController {
         <div class="mode-btn-group">
           <button class="primary-btn" data-start="${summary.mode}">再来一局</button>
           <div class="secondary-row">
-            <button class="secondary-btn" data-action="openPoster">生成战绩海报</button>
+            <button class="secondary-btn" data-action="openPoster">战绩海报${isXhs ? '/发笔记' : ''}</button>
             <button class="secondary-btn" data-action="openAch">仕途图鉴</button>
           </div>
-          ${summary.mode === 'daily' ? `<button class="text-link-btn" data-action="copyDaily">复制今日挑战链接</button>` : ''}
+          ${
+            showAiBtn || showCommentPk
+              ? `<div class="secondary-row">
+                  ${showAiBtn ? `<button class="secondary-btn" data-action="askAiCritique">听大人赐评(AI)</button>` : `<button class="secondary-btn" data-action="openLeaderboard">全民排行</button>`}
+                  ${showCommentPk ? `<button class="secondary-btn" data-action="commentPk">发评论喊人PK</button>` : `<button class="secondary-btn" data-action="openLeaderboard">全民排行</button>`}
+                </div>`
+              : ''
+          }
+          ${summary.mode === 'daily' ? `<button class="text-link-btn" data-action="copyDaily">邀请好友挑战今日御宴</button>` : ''}
         </div>
       </div>
     `;
     this.buildThemeSwitchers();
     this.setTheme(this.currentTheme);
     this.resultOverlay.classList.remove('hidden');
+
+    // 小红书端自动上报成绩并回填当前全民排名（仅单人且深度 >= 1）
+    if (showRankBadge && summary.depthCm >= 1) {
+      this.syncResultRank(token, targetBoard, summary.depthCm);
+    }
+  }
+
+  private async syncResultRank(token: number, board: RankBoardId, depthCm: number): Promise<void> {
+    const subRes = await xhsSocial.submitDepthScore(board, depthCm);
+    if (token !== this.lastResultToken) return;
+    const bar = this.resultOverlay.querySelector('[data-el="resultRankText"]') as HTMLElement | null;
+    const linkBtn = this.resultOverlay.querySelector('.rank-mini-link') as HTMLElement | null;
+    if (!bar) return;
+    if (subRes.unauthorized) {
+      bar.textContent = '未授权排行榜，点击右侧重新授权上榜';
+      if (linkBtn) linkBtn.textContent = '去授权 →';
+      return;
+    }
+    if (!subRes.ok) {
+      bar.textContent = subRes.message || '成绩暂未同步至榜单';
+      return;
+    }
+    const lbRes = await xhsSocial.fetchLeaderboard(board, 'day', true);
+    if (token !== this.lastResultToken) return;
+    if (lbRes.unauthorized) {
+      bar.textContent = '未授权排行榜，点击右侧重新授权上榜';
+      if (linkBtn) linkBtn.textContent = '去授权 →';
+      return;
+    }
+    if (!lbRes.ok) {
+      bar.textContent = `已入榜！最佳 ${subRes.bestScore ?? depthCm}cm`;
+      return;
+    }
+    this.activeBoard = board;
+    if (lbRes.my.status === 'EXACT' && lbRes.my.rank !== null) {
+      bar.textContent = `今日全民第 ${lbRes.my.rank} 名 · 最佳 ${(lbRes.my.score ?? depthCm).toFixed(1)}cm`;
+    } else if (lbRes.my.status === 'OVER_LIMIT') {
+      bar.textContent = `已上榜（今日 500+ 名）· 最佳 ${(subRes.bestScore ?? depthCm).toFixed(1)}cm`;
+    } else {
+      bar.textContent = `已上报！总榜最佳 ${(subRes.bestScore ?? depthCm).toFixed(1)}cm`;
+    }
+  }
+
+  private async handleAskAiCritique(btn: HTMLButtonElement): Promise<void> {
+    if (!this.lastSummary) return;
+    const token = this.lastResultToken;
+    btn.disabled = true;
+    const origText = btn.textContent || '听大人赐评(AI)';
+    btn.textContent = '大人斟酌中…';
+
+    const box = this.resultOverlay.querySelector('[data-el="aiCritiqueBox"]') as HTMLElement | null;
+    const textEl = this.resultOverlay.querySelector('[data-el="aiCritiqueText"]') as HTMLElement | null;
+    const noteEl = this.resultOverlay.querySelector('[data-el="aiCritiqueNote"]') as HTMLElement | null;
+
+    const res = await xhsSocial.requestAiCritique(this.lastSummary);
+    if (token !== this.lastResultToken) return;
+
+    this.lastAiCritique = res.text;
+    if (box && textEl) {
+      textEl.textContent = `「${res.text}」`;
+      if (noteEl) noteEl.textContent = res.notice || '';
+      box.classList.remove('hidden');
+    }
+    btn.textContent = res.ok ? '再听大人赐评' : origText;
+    btn.disabled = false;
+  }
+
+  private async ensurePosterReady(): Promise<string> {
+    if (this.lastPosterUrl) return this.lastPosterUrl;
+    if (!this.lastSummary) return '';
+    const url = await generateShareCard(this.lastSummary, this.currentTheme);
+    this.lastPosterUrl = url;
+    platform.preparePosterTempFile(url);
+    return url;
+  }
+
+  private async handleCommentPk(btn: HTMLButtonElement): Promise<void> {
+    if (!this.lastSummary) return;
+    btn.disabled = true;
+    btn.textContent = '准备战书海报…';
+    const url = await this.ensurePosterReady();
+    const res = await xhsSocial.postCommentChallenge(this.lastSummary, url, this.lastAiCritique);
+    btn.textContent = res.message;
+    btn.disabled = false;
+  }
+
+  private async handlePostNote(btn: HTMLButtonElement): Promise<void> {
+    if (!this.lastSummary) return;
+    btn.disabled = true;
+    btn.textContent = '正在准备笔记…';
+    const url = await this.ensurePosterReady();
+    const res = await xhsSocial.publishResultNote(this.lastSummary, url, this.lastAiCritique);
+    btn.textContent = res.message;
+    btn.disabled = false;
+  }
+
+  private async openLeaderboard(board: RankBoardId, period: RankPeriod, force: boolean): Promise<void> {
+    this.activeBoard = board;
+    this.activePeriod = period;
+    const reqId = ++this.leaderboardReqSeq;
+
+    const renderFrame = (bodyHtml: string, myHtml: string) => {
+      this.leaderboardOverlay.innerHTML = `
+        <div class="panel-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <h2 style="font-size:19px;font-weight:900;">全民排行榜</h2>
+            <div style="display:flex;gap:6px;">
+              <button class="icon-btn" data-action="refreshLeaderboard" type="button">刷新</button>
+              <button class="icon-btn" data-action="closeLeaderboard" type="button">关闭</button>
+            </div>
+          </div>
+
+          <div class="lb-tabs">
+            <button class="lb-tab ${board === BOARD_CAREER ? 'active' : ''}" data-action="lbBoard" data-board="${BOARD_CAREER}" type="button">仕途深度榜</button>
+            <button class="lb-tab ${board === BOARD_DAILY ? 'active' : ''}" data-action="lbBoard" data-board="${BOARD_DAILY}" type="button">每日御宴榜</button>
+          </div>
+
+          <div class="lb-periods">
+            ${RANK_PERIOD_TABS.map((t) => `<button class="lb-period ${period === t.id ? 'active' : ''}" data-action="lbPeriod" data-period="${t.id}" type="button">${t.label}</button>`).join('')}
+          </div>
+
+          <div class="lb-my-card">${myHtml}</div>
+          <div class="lb-list">${bodyHtml}</div>
+        </div>
+      `;
+      this.leaderboardOverlay.classList.remove('hidden');
+    };
+
+    renderFrame(`<div class="lb-empty">正在查阅礼部名册…</div>`, `<span>我的名次：读取中…</span>`);
+
+    const res: LeaderboardResult = await xhsSocial.requestRankWithPendingRetry(board, period, force, (attempt) => {
+      if (reqId !== this.leaderboardReqSeq) return;
+      renderFrame(`<div class="lb-empty">榜单正在生成，正在重试（${attempt}/3）…</div>`, `<span>我的名次：同步中…</span>`);
+    });
+    if (reqId !== this.leaderboardReqSeq) return;
+
+    if (res.unauthorized) {
+      renderFrame(
+        `<div class="lb-empty"><div style="margin-bottom:12px;">需要授权小红书头像和昵称后，才能查看全民排行并上传战绩。</div><button class="primary-btn" data-action="refreshLeaderboard" type="button">重新授权并查看榜单</button></div>`,
+        `<span>暂未授权排行榜</span><span>点击下方授权</span>`,
+      );
+      return;
+    }
+
+    if (!res.ok) {
+      renderFrame(`<div class="lb-empty">${escapeHtml(res.message || '暂时无法获取榜单')}</div>`, `<span>我的名次：暂不可用</span>`);
+      return;
+    }
+
+    let myHtml = '';
+    if (res.my.status === 'EXACT' && res.my.rank !== null) {
+      myHtml = `<span>我的名次：<b>第 ${res.my.rank} 名</b></span><span><b>${(res.my.score ?? 0).toFixed(1)} cm</b></span>`;
+    } else if (res.my.status === 'OVER_LIMIT') {
+      myHtml = `<span>我的名次：<b>500+</b>（未进前 500）</span><span>继续冲榜</span>`;
+    } else if (res.my.status === 'NO_SCORE') {
+      myHtml = `<span>本期暂未上榜</span><span>去敬一杯</span>`;
+    } else {
+      myHtml = `<span>尚未入席上榜</span><span>开一局试试</span>`;
+    }
+
+    const bodyHtml =
+      res.list.length === 0
+        ? `<div class="lb-empty">虚位以待，快来抢占榜首！</div>`
+        : res.list
+            .map((item) => {
+              const medalCls = item.rank === 1 ? 'top1' : item.rank === 2 ? 'top2' : item.rank === 3 ? 'top3' : '';
+              return `
+                <div class="lb-row ${medalCls}">
+                  <span class="lb-rank-num">${item.rank}</span>
+                  <span class="lb-name">${escapeHtml(item.nickname)}</span>
+                  <span class="lb-score">${item.score.toFixed(1)} cm</span>
+                </div>
+              `;
+            })
+            .join('');
+
+    renderFrame(bodyHtml, myHtml);
   }
 
   private openAchievements(): void {
@@ -630,8 +953,11 @@ export class HudController {
       </div>
     `;
     this.posterOverlay.classList.remove('hidden');
-    const url = await generateShareCard(summary, this.currentTheme);
-    this.lastPosterUrl = url;
+    const url = await this.ensurePosterReady();
+    const isXhs = platform.isXhs;
+    const showPostNote = isXhs && xhsSocial.isPostNoteAvailable();
+    const showCommentPk = isXhs && xhsSocial.isCommentAvailable();
+    const showShareImg = isXhs && xhsSocial.isShareAvailable();
     this.posterOverlay.innerHTML = `
       <div class="panel-card">
         <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -640,10 +966,18 @@ export class HudController {
         </div>
         <img class="poster-preview-img" src="${url}" alt="战绩海报" />
         <button class="primary-btn" data-action="savePoster">保存海报至相册</button>
+        ${
+          showPostNote || showCommentPk
+            ? `<div class="secondary-row">
+                ${showPostNote ? `<button class="secondary-btn" data-action="postNote">发笔记晒战绩</button>` : ''}
+                ${showCommentPk ? `<button class="secondary-btn" data-action="commentPk">发评论喊人PK</button>` : ''}
+              </div>`
+            : ''
+        }
+        ${showShareImg ? `<button class="secondary-btn" data-action="sharePosterImage">发给好友拼酒</button>` : ''}
         <div style="text-align:center;font-size:12px;opacity:0.75;">手机端也可长按图片直接保存</div>
       </div>
     `;
-    platform.preparePosterTempFile(url);
     const saveBtn = this.posterOverlay.querySelector('[data-action="savePoster"]') as HTMLButtonElement | null;
     if (saveBtn) {
       platform.bindSavePosterButton(

@@ -5,6 +5,7 @@ import { ACHIEVEMENTS_STORAGE_KEY } from './config/achievements';
 import { BEST_CAREER_KEY, BEST_DAILY_PREFIX, GameEngine } from './game/GameEngine';
 import { getInitialDailySeed } from './game/rng';
 import { platform } from './platform/PlatformAdapter';
+import { xhsSocial } from './platform/XhsSocialService';
 import { Banquet3DRenderer } from './renderers/Banquet3DRenderer';
 import { InkRenderer } from './renderers/InkRenderer';
 import { PixelRenderer } from './renderers/PixelRenderer';
@@ -37,15 +38,18 @@ async function bootstrap(): Promise<void> {
   const appRoot = document.getElementById('app');
   if (!appRoot) return;
 
-  // 预热异步平台存储（如小红书 9.46+ Storage API）
+  // 预热异步平台存储（如小红书 9.46+ Storage API）与小红书端能力
   const seed = getInitialDailySeed();
-  await platform.preloadStorageKeys([
-    THEME_STORAGE_KEY,
-    'jing_daren_sound',
-    'jing_daren_voice',
-    ACHIEVEMENTS_STORAGE_KEY,
-    BEST_CAREER_KEY,
-    `${BEST_DAILY_PREFIX}${seed}`,
+  await Promise.all([
+    platform.preloadStorageKeys([
+      THEME_STORAGE_KEY,
+      'jing_daren_sound',
+      'jing_daren_voice',
+      ACHIEVEMENTS_STORAGE_KEY,
+      BEST_CAREER_KEY,
+      `${BEST_DAILY_PREFIX}${seed}`,
+    ]),
+    xhsSocial.init(),
   ]);
 
   const sound = new SoundEngine();
@@ -60,6 +64,7 @@ async function bootstrap(): Promise<void> {
       renderer?.render(state);
     },
     onEnd: (summary) => {
+      void xhsSocial.setKeepScreenOn(false);
       hud.showResult(summary);
     },
     captureSnapshot: () => {
@@ -72,11 +77,24 @@ async function bootstrap(): Promise<void> {
   });
 
   const hud = new HudController(appRoot, {
-    onStartMode: (mode) => engine.startGame(mode),
+    onStartMode: (mode) => {
+      void xhsSocial.setKeepScreenOn(true);
+      engine.startGame(mode);
+    },
+    onAcceptChallenge: (mode, challengeSeed) => {
+      if (mode === 'daily' && challengeSeed) {
+        engine.setDailySeedOverride(challengeSeed);
+      }
+      void xhsSocial.setKeepScreenOn(true);
+      engine.startGame(mode);
+    },
     onSelectTheme: (theme) => switchTheme(theme),
     onToggleSound: () => sound.toggle(),
     onToggleVoice: () => sound.toggleVoice(),
-    onReturnTitle: () => engine.returnToTitle(),
+    onReturnTitle: () => {
+      void xhsSocial.setKeepScreenOn(false);
+      engine.returnToTitle();
+    },
     onCopyDailyLink: () => platform.shareChallenge(engine.getDailySeed()),
     getBestDepth: (mode) => engine.getBestDepth(mode),
     getUnlockedIds: () => engine.getUnlockedIds(),
@@ -239,7 +257,12 @@ async function bootstrap(): Promise<void> {
       }
       engine.setHoldingP1(false);
       engine.setHoldingP2(false);
+      void xhsSocial.setKeepScreenOn(false);
     } else if (!rafId) {
+      const p = engine.getPhase();
+      if (p !== 'title' && p !== 'gameover' && p !== 'duel_over') {
+        void xhsSocial.setKeepScreenOn(true);
+      }
       lastTs = performance.now();
       rafId = requestAnimationFrame(loop);
     }

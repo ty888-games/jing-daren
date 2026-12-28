@@ -9,6 +9,7 @@ const CM_TO_WORLD = 0.088;
 export class Banquet3DRenderer implements StageRenderer {
   readonly theme = 'banquet3d' as const;
   private renderer: THREE.WebGLRenderer | null = null;
+  private ownsRenderer = true;
   private contextLost = false;
   private fallbackCanvas: HTMLCanvasElement | null = null;
   private scene: THREE.Scene;
@@ -36,7 +37,7 @@ export class Banquet3DRenderer implements StageRenderer {
   private width = 390;
   private height = 844;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement | null, externalRenderer?: THREE.WebGLRenderer) {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#2c170f');
     this.scene.fog = new THREE.Fog('#2c170f', 9, 26);
@@ -44,30 +45,35 @@ export class Banquet3DRenderer implements StageRenderer {
     this.camera = new THREE.PerspectiveCamera(44, 9 / 16, 0.1, 120);
     this.camera.position.set(0, 0.55, 8.2);
 
-    try {
-      const renderer = new THREE.WebGLRenderer({
-        antialias: true,
-        preserveDrawingBuffer: true,
-        powerPreference: 'high-performance',
-      });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.22;
-      renderer.domElement.className = 'stage-canvas';
-      renderer.domElement.addEventListener('webglcontextlost', (e) => {
-        e.preventDefault();
-        this.contextLost = true;
-      });
-      renderer.domElement.addEventListener('webglcontextrestored', () => {
-        this.contextLost = false;
-      });
-      container.appendChild(renderer.domElement);
-      this.renderer = renderer;
-    } catch {
-      const c = document.createElement('canvas');
-      c.className = 'stage-canvas';
-      container.appendChild(c);
-      this.fallbackCanvas = c;
+    if (externalRenderer) {
+      this.renderer = externalRenderer;
+      this.ownsRenderer = false;
+    } else {
+      try {
+        const renderer = new THREE.WebGLRenderer({
+          antialias: true,
+          preserveDrawingBuffer: true,
+          powerPreference: 'high-performance',
+        });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.22;
+        renderer.domElement.className = 'stage-canvas';
+        renderer.domElement.addEventListener('webglcontextlost', (e) => {
+          e.preventDefault();
+          this.contextLost = true;
+        });
+        renderer.domElement.addEventListener('webglcontextrestored', () => {
+          this.contextLost = false;
+        });
+        if (container) container.appendChild(renderer.domElement);
+        this.renderer = renderer;
+      } catch {
+        const c = document.createElement('canvas');
+        c.className = 'stage-canvas';
+        if (container) container.appendChild(c);
+        this.fallbackCanvas = c;
+      }
     }
 
     // 暖调立体三点光照 + 动态跟随灯笼点光源
@@ -321,11 +327,11 @@ export class Banquet3DRenderer implements StageRenderer {
     this.height = Math.max(1, height);
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
-    if (this.renderer) {
+    if (this.renderer && this.ownsRenderer) {
       this.renderer.setSize(this.width, this.height, false);
       this.renderer.domElement.style.width = `${this.width}px`;
       this.renderer.domElement.style.height = `${this.height}px`;
-    } else if (this.fallbackCanvas) {
+    } else if (!this.renderer && this.fallbackCanvas) {
       this.fallbackCanvas.width = this.width;
       this.fallbackCanvas.height = this.height;
     }
@@ -464,7 +470,13 @@ export class Banquet3DRenderer implements StageRenderer {
       (mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, pt.life / pt.maxLife);
     }
 
-    this.renderer.render(this.scene, this.camera);
+    if (this.ownsRenderer) {
+      this.renderer.render(this.scene, this.camera);
+    } else {
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 1.22;
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   captureSnapshot(): string {
@@ -476,10 +488,20 @@ export class Banquet3DRenderer implements StageRenderer {
   }
 
   dispose(): void {
-    if (this.renderer) {
+    this.scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.geometry && typeof mesh.geometry.dispose === 'function') mesh.geometry.dispose();
+      if (mesh.material) {
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const m of mats) {
+          if (m && typeof m.dispose === 'function') m.dispose();
+        }
+      }
+    });
+    if (this.ownsRenderer && this.renderer) {
       this.renderer.dispose();
-      this.renderer.domElement.remove();
+      if (this.renderer.domElement.parentNode) this.renderer.domElement.remove();
     }
-    if (this.fallbackCanvas) this.fallbackCanvas.remove();
+    if (this.fallbackCanvas && this.fallbackCanvas.parentNode) this.fallbackCanvas.remove();
   }
 }

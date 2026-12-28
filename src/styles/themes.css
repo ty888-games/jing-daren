@@ -141,6 +141,14 @@
 #app[data-theme="pixel"] .theme-pill.active { background: #ffd457; color: #241008; border-color: #fff5be; }
 #app[data-theme="pixel"] .ach-item { background: #3c1f14; border: 2px solid #a8762d; }
 #app[data-theme="pixel"] .ach-stamp { color: #ffd457; }
+#app[data-theme="pixel"] .lb-row,
+#app[data-theme="pixel"] .lb-my-card,
+#app[data-theme="pixel"] .rank-live-bar,
+#app[data-theme="pixel"] .ai-critique-box { background: #3b1e13; color: #fff3c7; border: 2px solid #a8752c; }
+#app[data-theme="pixel"] .lb-period { background: #2b160e; color: #ffe69a; border: 2px solid #a8752c; }
+#app[data-theme="pixel"] .lb-period.active,
+#app[data-theme="pixel"] .lb-tab.active { background: #ffd457; color: #241008; border-color: #fff2b3; }
+#app[data-theme="pixel"] .challenge-banner { background: #c43023; color: #fff3c7; border: 2px solid #ffd558; box-shadow: 3px 3px 0 #160704; }
 
 /* ==========================================================
    风格四：新粗野主义 × 复古窗口拼贴风 (toy - bilibili.com/toy/intro 同款)
@@ -237,3 +245,19 @@
 #app[data-theme="toy"] .help-num { background: #f46b92; color: #ffffff; border: 2px solid #141824; }
 #app[data-theme="toy"] .ach-item { background: #fbfbf7; border: 2px solid #141824; }
 #app[data-theme="toy"] .ach-stamp { background: #f46b92; color: #ffffff; border-color: #141824; }
+#app[data-theme="toy"] .lb-tabs,
+#app[data-theme="toy"] .lb-period,
+#app[data-theme="toy"] .lb-my-card,
+#app[data-theme="toy"] .lb-row,
+#app[data-theme="toy"] .rank-live-bar,
+#app[data-theme="toy"] .ai-critique-box { border: 2px solid #141824; color: #141824; }
+#app[data-theme="toy"] .lb-my-card,
+#app[data-theme="toy"] .rank-live-bar { background: #fff9db; box-shadow: 3px 3px 0 #141824; }
+#app[data-theme="toy"] .lb-row { background: #fbfbf7; }
+#app[data-theme="toy"] .lb-row.top1 { background: #fce055; }
+#app[data-theme="toy"] .lb-row.top2 { background: #e6f6fe; }
+#app[data-theme="toy"] .lb-row.top3 { background: #ffd7e3; }
+#app[data-theme="toy"] .lb-tab.active { background: #5bc5f2; color: #141824; }
+#app[data-theme="toy"] .lb-period.active { background: #5dd36d; color: #141824; }
+#app[data-theme="toy"] .ai-critique-box { background: #e6f6fe; box-shadow: 3px 3px 0 #141824; }
+#app[data-theme="toy"] .challenge-banner { background: #f46b92; color: #ffffff; border: 2.5px solid #141824; box-shadow: 3px 3px 0 #141824; }

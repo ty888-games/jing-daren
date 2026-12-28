@@ -12,13 +12,24 @@ interface XhsMiniToolApi {
   saveImageToPhotosAlbum?: (opts: { filePath: string }) => Promise<{ errMsg?: string }>;
   vibrateShort?: (opts?: { type?: 'heavy' | 'medium' | 'light' }) => Promise<unknown>;
   vibrateLong?: () => Promise<unknown>;
-  share?: (opts: { title?: string; content?: string }) => Promise<unknown>;
+  share?: (opts: { type?: 'miniTool' | 'image'; image_resource?: string; title?: string; content?: string }) => Promise<unknown>;
   getLaunchOptions?: () => Promise<{ miniToolEnv?: { buildVersion?: number } }>;
 }
 
 interface XhsGlobal {
   miniTool?: XhsMiniToolApi;
   launchOptions?: { miniToolEnv?: { buildVersion?: number } };
+}
+
+interface DyGlobal {
+  loadArchive?: () => Promise<{ ok: boolean; exist?: boolean; archive?: string; message?: string }>;
+  saveArchive?: (data: string) => Promise<{ ok: boolean; message?: string }>;
+  vibrateShort?: (opts?: { type?: 'heavy' | 'medium' | 'light' }) => void;
+}
+
+function getDyGlobal(): DyGlobal | null {
+  const w = window as unknown as { dy?: DyGlobal };
+  return w.dy ?? null;
 }
 
 const BUILD_PLATFORM: PlatformId =
@@ -37,6 +48,9 @@ class PlatformAdapter {
   readonly id: PlatformId = BUILD_PLATFORM;
   private memoryStore = new Map<string, string>();
   private storageReady = false;
+  private dyArchiveLoaded = false;
+  private dyArchiveTimer: number | null = null;
+  private dyLastVibrateAt = 0;
   private preparedPosterPath: string | null = null;
   private preparedPosterSource: string | null = null;
 
@@ -75,6 +89,29 @@ class PlatformAdapter {
         } catch {
           // 未存过或低版本客户端，保持默认
         }
+      }
+      return;
+    }
+
+    if (BUILD_PLATFORM === 'douyin') {
+      const dyApi = getDyGlobal();
+      if (!dyApi || typeof dyApi.loadArchive !== 'function') return;
+      try {
+        const res = await dyApi.loadArchive();
+        if (res && res.ok) {
+          this.dyArchiveLoaded = true;
+          if (res.exist && typeof res.archive === 'string') {
+            const parsed = JSON.parse(res.archive) as Record<string, unknown>;
+            if (parsed && typeof parsed === 'object') {
+              for (const k of Object.keys(parsed)) {
+                const v = parsed[k];
+                if (typeof v === 'string') this.memoryStore.set(k, v);
+              }
+            }
+          }
+        }
+      } catch {
+        // 读档失败时暂留内存，避免覆盖远端已有进度
       }
       return;
     }
@@ -126,10 +163,34 @@ class PlatformAdapter {
       }
       return;
     }
+    if (BUILD_PLATFORM === 'douyin') {
+      if (!this.dyArchiveLoaded || this.dyArchiveTimer !== null) return;
+      this.dyArchiveTimer = window.setTimeout(() => {
+        this.dyArchiveTimer = null;
+        const dyApi = getDyGlobal();
+        if (!dyApi || typeof dyApi.saveArchive !== 'function') return;
+        const snap: Record<string, string> = {};
+        this.memoryStore.forEach((val, k) => {
+          snap[k] = val;
+        });
+        dyApi.saveArchive(JSON.stringify(snap)).catch(() => {});
+      }, 3000);
+      return;
+    }
     // 抖音小游戏后续可在此接入 tt.setStorageSync(key, value)
   }
 
   vibrate(pattern: number | number[]): void {
+    if (BUILD_PLATFORM === 'douyin') {
+      const now = performance.now();
+      if (now - this.dyLastVibrateAt < 70) return;
+      this.dyLastVibrateAt = now;
+      const dyApi = getDyGlobal();
+      if (dyApi && typeof dyApi.vibrateShort === 'function') {
+        try { dyApi.vibrateShort({}); } catch { /* 忽略 */ }
+      }
+      return;
+    }
     if (BUILD_PLATFORM === 'xhs') {
       const miniTool = getXhsMiniTool();
       if (miniTool) {
@@ -163,10 +224,7 @@ class PlatformAdapter {
       const miniTool = getXhsMiniTool();
       if (miniTool && typeof miniTool.share === 'function') {
         try {
-          await miniTool.share({
-            title: '《敬大人》每日御宴挑战',
-            content: `来和我比拼同日酒局：${seedText}`,
-          });
+          await miniTool.share({ type: 'miniTool' });
           return 'shared';
         } catch {
           return 'manual';

@@ -10,12 +10,12 @@ export class PixelRenderer implements StageRenderer {
   private readonly W = 180;
   private readonly H = 320;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement | null) {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'stage-canvas stage-canvas--pixel';
     this.canvas.width = this.W;
     this.canvas.height = this.H;
-    container.appendChild(this.canvas);
+    if (container) container.appendChild(this.canvas);
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D 不可用');
     this.ctx = ctx;
@@ -335,5 +335,7 @@ export class PixelRenderer implements StageRenderer {
     try { return this.canvas.toDataURL('image/png'); } catch { return ''; }
   }
 
-  dispose(): void { this.canvas.remove(); }
+  getCanvas(): HTMLCanvasElement { return this.canvas; }
+
+  dispose(): void { if (this.canvas.parentNode) this.canvas.remove(); }
 }

@@ -11,10 +11,10 @@ export class InkRenderer implements StageRenderer {
   private height = 844;
   private paperPattern: CanvasPattern | null = null;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement | null) {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'stage-canvas';
-    container.appendChild(this.canvas);
+    if (container) container.appendChild(this.canvas);
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D 不可用');
     this.ctx = ctx;
@@ -48,8 +48,8 @@ export class InkRenderer implements StageRenderer {
     return c;
   }
 
-  resize(width: number, height: number): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  resize(width: number, height: number, maxDpr = 2): void {
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
     this.canvas.width = Math.round(this.width * dpr);
@@ -624,5 +624,7 @@ export class InkRenderer implements StageRenderer {
     try { return this.canvas.toDataURL('image/png'); } catch { return ''; }
   }
 
-  dispose(): void { this.canvas.remove(); }
+  getCanvas(): HTMLCanvasElement { return this.canvas; }
+
+  dispose(): void { if (this.canvas.parentNode) this.canvas.remove(); }
 }

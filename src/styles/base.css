@@ -764,3 +764,184 @@ html, body {
 }
 
 .hidden { display: none !important; }
+
+/* 小红书 9.55+ 顶部胶囊避让（兼容 Chrome 61，无重复叠加） */
+html.has-xhs-top-inset .lobby-layer,
+html.has-xhs-top-inset .hud-layer {
+  padding-top: calc(var(--xhs-top-inset, 0px) + 8px);
+}
+html.has-xhs-top-inset #app[data-theme="toy"] .toy-chrome-bar {
+  top: calc(var(--xhs-top-inset, 0px) + 166px);
+}
+html.has-xhs-top-inset #app[data-theme="toy"] .stage-layer {
+  top: calc(var(--xhs-top-inset, 0px) + 200px);
+}
+
+/* 好友战书横幅 */
+.challenge-banner {
+  pointer-events: auto;
+  align-self: center;
+  max-width: 92%;
+  margin-top: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid #ffd558;
+  background: rgba(158, 36, 29, 0.92);
+  color: #fff3c7;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+.challenge-banner:active { transform: scale(0.97); }
+
+/* 结算页实时排名条 & AI 赐评卡 */
+.rank-live-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 900;
+  border: 1.5px solid #d4a13f;
+  background: rgba(255, 224, 128, 0.2);
+}
+.rank-mini-link {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.ai-critique-box {
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1.5px solid #d4a13f;
+  background: rgba(255, 245, 214, 0.85);
+  color: #4a2612;
+  text-align: left;
+}
+.ai-critique-head {
+  font-size: 11px;
+  font-weight: 900;
+  opacity: 0.78;
+  margin-bottom: 3px;
+}
+.ai-critique-text {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.45;
+}
+.ai-critique-note {
+  font-size: 10px;
+  opacity: 0.72;
+  margin-top: 3px;
+}
+.ai-critique-note:empty { display: none; }
+
+/* 全民排行榜弹窗 */
+.lb-tabs {
+  display: flex;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1.5px solid rgba(150, 108, 58, 0.5);
+}
+.lb-tab {
+  flex: 1;
+  border: none;
+  padding: 8px 6px;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  background: rgba(0, 0, 0, 0.06);
+  color: inherit;
+}
+.lb-tab.active {
+  background: #b52e25;
+  color: #fff3c7;
+}
+.lb-periods {
+  display: flex;
+  justify-content: space-between;
+}
+.lb-period {
+  flex: 1;
+  margin: 0 2px;
+  border: 1.5px solid rgba(150, 108, 58, 0.45);
+  background: rgba(255, 255, 255, 0.45);
+  color: inherit;
+  border-radius: 999px;
+  padding: 5px 4px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.lb-period.active {
+  background: #ffd457;
+  color: #2b1408;
+  border-color: #9e6e24;
+}
+.lb-my-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 800;
+  background: rgba(255, 212, 87, 0.28);
+  border: 1.5px solid #c99635;
+}
+.lb-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 46dvh;
+  overflow-y: auto;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 2px;
+}
+.lb-row {
+  display: flex;
+  align-items: center;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 800;
+  background: rgba(255, 250, 238, 0.72);
+  border: 1px solid rgba(150, 108, 58, 0.35);
+}
+.lb-row.top1 { background: rgba(255, 218, 92, 0.38); border-color: #d49b24; }
+.lb-row.top2 { background: rgba(220, 226, 235, 0.48); border-color: #8f9cad; }
+.lb-row.top3 { background: rgba(235, 190, 148, 0.38); border-color: #b87b44; }
+.lb-rank-num {
+  width: 28px;
+  text-align: center;
+  font-weight: 900;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.lb-name {
+  flex: 1;
+  margin: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lb-score {
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.lb-empty {
+  text-align: center;
+  padding: 26px 12px;
+  font-size: 13px;
+  font-weight: 800;
+  opacity: 0.78;
+}
