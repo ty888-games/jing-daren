@@ -165,6 +165,10 @@ export class HudController {
               <span class="dock-icon">邀</span>
               <span class="dock-label">约友拼酒</span>
             </button>
+            <button class="dock-btn dock-btn-reward hidden" data-el="dockRewardBtn" data-action="rewardAuthor">
+              <span class="dock-icon">赏</span>
+              <span class="dock-label">赞赏作者</span>
+            </button>
           </div>
 
           <div class="lobby-bottom">
@@ -322,6 +326,8 @@ export class HudController {
     if (friendBtn) friendBtn.classList.toggle('hidden', !canFriend);
     const shareBtn = this.root.querySelector('[data-el="dockShareBtn"]');
     if (shareBtn) shareBtn.classList.toggle('hidden', !(platform.isXhs && xhsSocial.isShareAvailable()));
+    const rewardBtn = this.root.querySelector('[data-el="dockRewardBtn"]');
+    if (rewardBtn) rewardBtn.classList.toggle('hidden', !(platform.isXhs && xhsSocial.isRewardAvailable()));
     if (this.challengeBannerEl) {
       const snap = platform.isXhs ? xhsSocial.getChallengeSnapshot() : null;
       if (snap) {
@@ -395,6 +401,14 @@ export class HudController {
               labelSpan.textContent = res.message.slice(0, 6);
               window.setTimeout(() => { labelSpan.textContent = old; }, 1800);
             }
+          });
+        } else if (act === 'rewardAuthor') {
+          const btn = actionBtn as HTMLButtonElement;
+          const labelEl = (btn.querySelector('.dock-label') as HTMLElement | null) || btn;
+          const old = labelEl.textContent || '赞赏作者';
+          xhsSocial.rewardAuthor().then((res) => {
+            labelEl.textContent = res.message;
+            window.setTimeout(() => { labelEl.textContent = old; }, 1800);
           });
         } else if (act === 'closeLeaderboard') {
           this.leaderboardOverlay.classList.add('hidden');
@@ -708,12 +722,17 @@ export class HudController {
               : ''
           }
           ${summary.mode === 'daily' ? `<button class="text-link-btn" data-action="copyDaily">邀请好友挑战今日御宴</button>` : ''}
+          ${isXhs && xhsSocial.isRewardAvailable() ? `<button class="reward-cta-btn" data-action="rewardAuthor" type="button">♥ 请作者喝杯茶 · 赞赏支持</button>` : ''}
         </div>
       </div>
     `;
     this.buildThemeSwitchers();
     this.setTheme(this.currentTheme);
     this.resultOverlay.classList.remove('hidden');
+
+    if (isXhs && xhsSocial.isRewardAvailable()) {
+      void xhsSocial.setCloseRetention(true);
+    }
 
     // 小红书端自动上报成绩并回填当前全民排名（仅单人且深度 >= 1）
     if (showRankBadge && summary.depthCm >= 1) {

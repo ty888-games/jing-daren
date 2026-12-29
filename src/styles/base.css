@@ -268,6 +268,27 @@ html, body {
   font-weight: 900;
   letter-spacing: 0.5px;
 }
+.dock-btn-reward {
+  background: linear-gradient(180deg, #ff8177 0%, #e64d59 100%) !important;
+  border-color: #ffe3a8 !important;
+  color: #fff9f0 !important;
+  box-shadow: 0 3px 10px rgba(214, 58, 72, 0.38) !important;
+}
+.reward-cta-btn {
+  width: 100%;
+  border: 1.5px solid #ffd5b0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ff8882 0%, #e84f5b 100%);
+  box-shadow: 0 3px 0 #b32e3c;
+  color: #fffaf4;
+  font-size: 13px;
+  font-weight: 900;
+  padding: 9px 14px;
+  cursor: pointer;
+  letter-spacing: 0.4px;
+  transition: transform 0.1s ease;
+}
+.reward-cta-btn:active { transform: translateY(2px); }
 
 /* 底部手游式出征栏 */
 .lobby-bottom {

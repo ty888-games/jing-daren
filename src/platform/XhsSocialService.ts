@@ -133,6 +133,8 @@ interface XhsMiniToolSocialApi {
     image_resource?: string;
   }) => Promise<{ errMsg?: string }>;
   setKeepScreenOn?: (opts: { keepScreenOn: boolean }) => Promise<{ errMsg?: string }>;
+  rewardAuthor?: () => Promise<{ errMsg?: string }>;
+  setCloseRetentionEnabled?: (opts: { enabled: boolean }) => Promise<{ errMsg?: string }>;
   getWindowInfo?: () => Promise<XhsWindowInfo>;
 }
 
@@ -164,6 +166,7 @@ const MIN_VER_WINDOW = 9490;
 const MIN_VER_COMMENT = 9490;
 const MIN_VER_RANK = 9510;
 const MIN_VER_SHARE = 9530;
+const MIN_VER_REWARD = 9533;
 const MIN_VER_KEEP_SCREEN = 9550;
 const MIN_VER_IM_RANK = 9610;
 
@@ -278,6 +281,7 @@ class XhsSocialService {
   private sharePending = false;
   private friendRankOpening = false;
   private lastFriendBest = 0;
+  private rewardPending = false;
   private challengeSnapshot: ChallengeSnapshot | null = null;
   private rankCache = new Map<string, RankCacheEntry>();
 
@@ -348,6 +352,45 @@ class XhsSocialService {
     if (!IS_XHS_BUILD) return false;
     const miniTool = getMiniTool();
     return !!(miniTool && typeof miniTool.share === 'function' && this.isVersionSupported(MIN_VER_SHARE));
+  }
+
+  isRewardAvailable(): boolean {
+    if (!IS_XHS_BUILD) return false;
+    const miniTool = getMiniTool();
+    return !!(miniTool && typeof miniTool.rewardAuthor === 'function' && this.isVersionSupported(MIN_VER_REWARD));
+  }
+
+  async rewardAuthor(): Promise<ActionResult> {
+    if (!IS_XHS_BUILD) return { ok: false, message: '仅小红书端支持赞赏' };
+    const miniTool = getMiniTool();
+    if (!miniTool || typeof miniTool.rewardAuthor !== 'function' || !this.isVersionSupported(MIN_VER_REWARD)) {
+      return { ok: false, message: '请升级至 9.53.3+' };
+    }
+    if (this.rewardPending) return { ok: true, message: '正在打开…' };
+    this.rewardPending = true;
+    try {
+      await miniTool.rewardAuthor();
+      return { ok: true, message: '感谢大人打赏！' };
+    } catch (err) {
+      return { ok: false, errCode: extractErrCode(err), message: '暂未打开赞赏面板' };
+    } finally {
+      window.setTimeout(() => {
+        this.rewardPending = false;
+      }, 1500);
+    }
+  }
+
+  async setCloseRetention(enabled: boolean): Promise<void> {
+    if (!IS_XHS_BUILD) return;
+    const miniTool = getMiniTool();
+    if (!miniTool || typeof miniTool.setCloseRetentionEnabled !== 'function' || !this.isVersionSupported(MIN_VER_REWARD)) {
+      return;
+    }
+    try {
+      await miniTool.setCloseRetentionEnabled({ enabled });
+    } catch {
+      // 忽略低版本或未开通时的异常
+    }
   }
 
   isAiAvailable(): boolean {

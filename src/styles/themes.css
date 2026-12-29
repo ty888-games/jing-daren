@@ -152,6 +152,7 @@
 #app[data-theme="pixel"] .lobby-rank-cta { background: #ffd457; color: #261108; border: 3px solid #fff3c7; box-shadow: 4px 4px 0 #160704; animation: none; }
 #app[data-theme="pixel"] .lobby-friend-cta { background: #26a69a; color: #fff; border: 3px solid #fff3c7; box-shadow: 4px 4px 0 #160704; }
 #app[data-theme="pixel"] .rank-cta-badge { background: #c43023; border: 2px solid #fff3c7; }
+#app[data-theme="pixel"] .dock-btn-reward { background: #d9414e !important; border: 2px solid #ffd558 !important; color: #fff3c7 !important; box-shadow: 3px 3px 0 #160704 !important; }
 
 /* ==========================================================
    风格四：新粗野主义 × 复古窗口拼贴风 (toy - bilibili.com/toy/intro 同款)
@@ -268,3 +269,5 @@
 #app[data-theme="toy"] .lobby-friend-cta { background: #5bc5f2; color: #141824; border: 3px solid #141824; box-shadow: 4px 4px 0 #141824; }
 #app[data-theme="toy"] .rank-cta-badge { background: #f46b92; border: 2px solid #141824; color: #fff; }
 #app[data-theme="toy"] .lb-avatar { border-color: #141824 !important; }
+#app[data-theme="toy"] .dock-btn-reward { background: #f46b92 !important; border: 2.5px solid #141824 !important; color: #fff !important; box-shadow: 3px 3px 0 #141824 !important; }
+#app[data-theme="toy"] .reward-cta-btn { background: #f46b92; border: 2.5px solid #141824; color: #fff; box-shadow: 3px 3px 0 #141824; }
