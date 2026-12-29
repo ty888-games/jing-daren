@@ -149,10 +149,6 @@ export class HudController {
           </div>
 
           <div class="lobby-side-dock">
-            <button class="dock-btn hidden" data-el="dockLeaderboardBtn" data-action="openLeaderboard">
-              <span class="dock-icon">榜</span>
-              <span class="dock-label">全民排行</span>
-            </button>
             <button class="dock-btn" data-action="openAch">
               <span class="dock-icon">印</span>
               <span class="dock-label" data-el="dockAchLabel">图鉴 0/12</span>
@@ -172,6 +168,27 @@ export class HudController {
           </div>
 
           <div class="lobby-bottom">
+            <div class="lobby-rank-strip hidden" data-el="lobbyRankStrip">
+              <button class="lobby-rank-cta hidden" data-el="lobbyRankBtn" data-action="openLeaderboard" type="button">
+                <span class="rank-cta-badge">冲榜</span>
+                <svg class="rank-cta-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                  <path d="M7 4h10v5a5 5 0 0 1-10 0V4Z" fill="#fff3b8" stroke="#6e3600" stroke-width="1.8" stroke-linejoin="round"/>
+                  <path d="M7 6H4.5a2 2 0 0 0 0 4H7M17 6h2.5a2 2 0 0 1 0 4H17" fill="none" stroke="#6e3600" stroke-width="1.8" stroke-linecap="round"/>
+                  <path d="M12 14v4M8.5 18h7" stroke="#6e3600" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                <span class="rank-cta-label">全民排行</span>
+                <span class="rank-cta-arrow">›</span>
+              </button>
+              <button class="lobby-friend-cta hidden" data-el="lobbyFriendRankBtn" data-action="openFriendRank" type="button">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <circle cx="9" cy="8.5" r="3.4" fill="#fff"/>
+                  <path d="M3.5 18.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5" fill="#fff"/>
+                  <circle cx="16.5" cy="9.5" r="2.6" fill="rgba(255,255,255,0.82)"/>
+                  <path d="M14.2 14.5c2.2 0 4.3 1.4 4.8 4" stroke="rgba(255,255,255,0.85)" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+                </svg>
+                <span>好友榜</span>
+              </button>
+            </div>
             <div class="lobby-action-grid">
               <div class="lobby-sub-modes">
                 <button class="lobby-mini-btn" data-start="daily">
@@ -295,8 +312,14 @@ export class HudController {
   }
 
   refreshSocialEntries(): void {
-    const lbBtn = this.root.querySelector('[data-el="dockLeaderboardBtn"]');
-    if (lbBtn) lbBtn.classList.toggle('hidden', !(platform.isXhs && xhsSocial.isRankAvailable()));
+    const canRank = platform.isXhs && xhsSocial.isRankAvailable();
+    const canFriend = platform.isXhs && xhsSocial.isFriendRankAvailable();
+    const rankStrip = this.root.querySelector('[data-el="lobbyRankStrip"]');
+    const rankBtn = this.root.querySelector('[data-el="lobbyRankBtn"]');
+    const friendBtn = this.root.querySelector('[data-el="lobbyFriendRankBtn"]');
+    if (rankStrip) rankStrip.classList.toggle('hidden', !canRank && !canFriend);
+    if (rankBtn) rankBtn.classList.toggle('hidden', !canRank);
+    if (friendBtn) friendBtn.classList.toggle('hidden', !canFriend);
     const shareBtn = this.root.querySelector('[data-el="dockShareBtn"]');
     if (shareBtn) shareBtn.classList.toggle('hidden', !(platform.isXhs && xhsSocial.isShareAvailable()));
     if (this.challengeBannerEl) {
@@ -363,6 +386,16 @@ export class HudController {
           this.rankOverlay.classList.add('hidden');
         } else if (act === 'openLeaderboard') {
           this.openLeaderboard(this.activeBoard, this.activePeriod, false);
+        } else if (act === 'openFriendRank') {
+          const btn = actionBtn as HTMLButtonElement;
+          const labelSpan = btn.querySelector('span:last-child') as HTMLElement | null;
+          xhsSocial.openFriendRankList().then((res) => {
+            if (!res.ok && labelSpan) {
+              const old = labelSpan.textContent || '好友榜';
+              labelSpan.textContent = res.message.slice(0, 6);
+              window.setTimeout(() => { labelSpan.textContent = old; }, 1800);
+            }
+          });
         } else if (act === 'closeLeaderboard') {
           this.leaderboardOverlay.classList.add('hidden');
         } else if (act === 'refreshLeaderboard') {
@@ -630,7 +663,10 @@ export class HudController {
           showRankBadge
             ? `<div class="rank-live-bar" data-el="resultRankBar">
                 <span data-el="resultRankText">正在同步全民榜成绩…</span>
-                <button class="rank-mini-link" data-action="openLeaderboard" type="button">看全榜 →</button>
+                <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
+                  ${xhsSocial.isFriendRankAvailable() ? `<button class="rank-mini-link" data-action="openFriendRank" type="button">好友榜</button>` : ''}
+                  <button class="rank-mini-link" data-action="openLeaderboard" type="button">看全榜 →</button>
+                </div>
               </div>`
             : ''
         }
@@ -686,6 +722,7 @@ export class HudController {
   }
 
   private async syncResultRank(token: number, board: RankBoardId, depthCm: number): Promise<void> {
+    void xhsSocial.submitFriendRankScore(depthCm);
     const subRes = await xhsSocial.submitDepthScore(board, depthCm);
     if (token !== this.lastResultToken) return;
     const bar = this.resultOverlay.querySelector('[data-el="resultRankText"]') as HTMLElement | null;
@@ -778,13 +815,22 @@ export class HudController {
     this.activeBoard = board;
     this.activePeriod = period;
     const reqId = ++this.leaderboardReqSeq;
+    const hasFriend = xhsSocial.isFriendRankAvailable();
 
     const renderFrame = (bodyHtml: string, myHtml: string) => {
       this.leaderboardOverlay.innerHTML = `
-        <div class="panel-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <h2 style="font-size:19px;font-weight:900;">全民排行榜</h2>
-            <div style="display:flex;gap:6px;">
+        <div class="panel-card lb-panel">
+          <div class="lb-head">
+            <div class="lb-title-wrap">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                <path d="M7 4h10v5a5 5 0 0 1-10 0V4Z" fill="#ffd84d" stroke="#8a4b00" stroke-width="1.8" stroke-linejoin="round"/>
+                <path d="M7 6H4.5a2 2 0 0 0 0 4H7M17 6h2.5a2 2 0 0 1 0 4H17" fill="none" stroke="#8a4b00" stroke-width="1.8" stroke-linecap="round"/>
+                <path d="M12 14v4M8.5 18h7" stroke="#8a4b00" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+              <h2 class="lb-title">全民排行</h2>
+            </div>
+            <div class="lb-head-actions">
+              ${hasFriend ? `<button class="lb-friend-pill" data-action="openFriendRank" type="button"><span>好友榜</span></button>` : ''}
               <button class="icon-btn" data-action="refreshLeaderboard" type="button">刷新</button>
               <button class="icon-btn" data-action="closeLeaderboard" type="button">关闭</button>
             </div>
@@ -806,6 +852,53 @@ export class HudController {
       this.leaderboardOverlay.classList.remove('hidden');
     };
 
+    const renderAvatarSvg = (nickname: string, rank: number): string => {
+      let h = 2166136261;
+      for (let i = 0; i < nickname.length; i++) {
+        h ^= nickname.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      const idx = Math.abs(h >>> 0) % 8;
+      const palettes = [
+        { bg: '#fde8c8', robe: '#9f2a22', hat: '#2c1e16', trim: '#f2c14e' },
+        { bg: '#d9f0ef', robe: '#1f6a66', hat: '#243433', trim: '#e8c468' },
+        { bg: '#fde2e6', robe: '#b23b5e', hat: '#3d1e2b', trim: '#ffd166' },
+        { bg: '#e6e0f8', robe: '#4f3a8c', hat: '#241b3d', trim: '#f4c95d' },
+        { bg: '#e4f1d8', robe: '#3d6e35', hat: '#1f331c', trim: '#f2cc6b' },
+        { bg: '#fff0c7', robe: '#b56e18', hat: '#3a2208', trim: '#ffe48c' },
+        { bg: '#dce9fa', robe: '#26538d', hat: '#16283f', trim: '#f3c65f' },
+        { bg: '#f7e0d4', robe: '#7a3e2e', hat: '#331c15', trim: '#e8b654' },
+      ];
+      const pal = palettes[idx];
+      const ringCls = rank === 1 ? 'r1' : rank === 2 ? 'r2' : rank === 3 ? 'r3' : '';
+      const hasWings = idx % 2 === 0;
+      const hasMustache = idx === 1 || idx === 5;
+      return `<div class="lb-avatar ${ringCls}" style="background:${pal.bg}">
+        <svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">
+          <path d="M8 38c1.5-7 6-10 12-10s10.5 3 12 10Z" fill="${pal.robe}"/>
+          <path d="M16 28.5l4 4.5 4-4.5" fill="none" stroke="${pal.trim}" stroke-width="2" stroke-linejoin="round"/>
+          <circle cx="20" cy="21" r="8.8" fill="#ffe1c4" stroke="#5a351e" stroke-width="1.2"/>
+          ${hasWings ? `<rect x="2" y="12.5" width="9" height="3.2" rx="1.6" fill="${pal.hat}"/><rect x="29" y="12.5" width="9" height="3.2" rx="1.6" fill="${pal.hat}"/>` : ''}
+          <path d="M11 16c0-5 4-8.2 9-8.2s9 3.2 9 8.2v1.2H11V16Z" fill="${pal.hat}"/>
+          <rect x="16.5" y="11" width="7" height="2.4" rx="1.2" fill="${pal.trim}"/>
+          <circle cx="16.8" cy="21.4" r="1.4" fill="#2f1c11"/>
+          <circle cx="23.2" cy="21.4" r="1.4" fill="#2f1c11"/>
+          <circle cx="14.2" cy="23.8" r="1.6" fill="rgba(235,112,112,0.5)"/>
+          <circle cx="25.8" cy="23.8" r="1.6" fill="rgba(235,112,112,0.5)"/>
+          ${hasMustache ? `<path d="M16 25.2q2-1.4 4 0q2-1.4 4 0" fill="none" stroke="#3b2618" stroke-width="1.3" stroke-linecap="round"/>` : `<path d="M17.4 25q2.6 2 5.2 0" fill="none" stroke="#8a4430" stroke-width="1.3" stroke-linecap="round"/>`}
+        </svg>
+      </div>`;
+    };
+
+    const renderCrownSvg = (rank: number): string => {
+      const fill = rank === 1 ? '#ffd84d' : rank === 2 ? '#e3ebf5' : '#eab07b';
+      const stroke = rank === 1 ? '#9d5e00' : rank === 2 ? '#61748d' : '#854b1f';
+      return `<svg viewBox="0 0 28 22" width="26" height="20" aria-hidden="true">
+        <path d="M3 18L1.5 6l7 5L14 2l5.5 9 7-5L25 18Z" fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linejoin="round"/>
+        <text x="14" y="15.5" text-anchor="middle" font-size="9.5" font-weight="900" fill="${stroke}">${rank}</text>
+      </svg>`;
+    };
+
     renderFrame(`<div class="lb-empty">正在查阅礼部名册…</div>`, `<span>我的名次：读取中…</span>`);
 
     const res: LeaderboardResult = await xhsSocial.requestRankWithPendingRetry(board, period, force, (attempt) => {
@@ -816,7 +909,7 @@ export class HudController {
 
     if (res.unauthorized) {
       renderFrame(
-        `<div class="lb-empty"><div style="margin-bottom:12px;">需要授权小红书头像和昵称后，才能查看全民排行并上传战绩。</div><button class="primary-btn" data-action="refreshLeaderboard" type="button">重新授权并查看榜单</button></div>`,
+        `<div class="lb-empty"><div style="margin-bottom:14px;line-height:1.6;">需要授权小红书头像和昵称后，才能查看全民排行并上传战绩。</div><button class="primary-btn" data-action="refreshLeaderboard" type="button">重新授权并查看榜单</button></div>`,
         `<span>暂未授权排行榜</span><span>点击下方授权</span>`,
       );
       return;
@@ -844,9 +937,11 @@ export class HudController {
         : res.list
             .map((item) => {
               const medalCls = item.rank === 1 ? 'top1' : item.rank === 2 ? 'top2' : item.rank === 3 ? 'top3' : '';
+              const rankBadge = item.rank <= 3 ? renderCrownSvg(item.rank) : `#${item.rank}`;
               return `
                 <div class="lb-row ${medalCls}">
-                  <span class="lb-rank-num">${item.rank}</span>
+                  <span class="lb-rank-num">${rankBadge}</span>
+                  ${renderAvatarSvg(item.nickname, item.rank)}
                   <span class="lb-name">${escapeHtml(item.nickname)}</span>
                   <span class="lb-score">${item.score.toFixed(1)} cm</span>
                 </div>

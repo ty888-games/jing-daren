@@ -99,6 +99,18 @@ interface XhsMiniToolSocialApi {
     score?: number | null;
     errMsg?: string;
   }>;
+  setImRankData?: (opts: {
+    dataType: 0;
+    value: string;
+    display?: string;
+  }) => Promise<{ errMsg?: string }>;
+  getImRankList?: (opts: {
+    dataType: 0;
+    rankType: 'week' | 'month' | 'all';
+    relationType?: 'friend';
+    rankTitle?: string;
+    suffix?: string;
+  }) => Promise<{ errMsg?: string }>;
   interactionOpenApi?: (opts: {
     payload: {
       action: 'post_comment';
@@ -153,6 +165,7 @@ const MIN_VER_COMMENT = 9490;
 const MIN_VER_RANK = 9510;
 const MIN_VER_SHARE = 9530;
 const MIN_VER_KEEP_SCREEN = 9550;
+const MIN_VER_IM_RANK = 9610;
 
 const FALLBACK_CRITIQUES = [
   '这手压杯尚欠三分火候，大人眉峰微蹙，再喝三杯好生悟道。',
@@ -263,6 +276,8 @@ class XhsSocialService {
   private pendingScore: { board: RankBoardId; depthCm: number } | null = null;
   private keepScreenState: boolean | null = null;
   private sharePending = false;
+  private friendRankOpening = false;
+  private lastFriendBest = 0;
   private challengeSnapshot: ChallengeSnapshot | null = null;
   private rankCache = new Map<string, RankCacheEntry>();
 
@@ -306,6 +321,15 @@ class XhsSocialService {
       return false;
     }
     return this.isVersionSupported(MIN_VER_RANK);
+  }
+
+  isFriendRankAvailable(): boolean {
+    if (!IS_XHS_BUILD) return false;
+    const miniTool = getMiniTool();
+    if (!miniTool || typeof miniTool.getImRankList !== 'function') {
+      return false;
+    }
+    return this.isVersionSupported(MIN_VER_IM_RANK);
   }
 
   isCommentAvailable(): boolean {
@@ -448,6 +472,53 @@ class XhsSocialService {
         return { ok: false, errCode: code, message: '提交过于频繁，请稍后再试' };
       }
       return { ok: false, errCode: code, message: '暂未同步至榜单' };
+    }
+  }
+
+  /** 小红书 9.61+ 上报好友榜成绩（写分不弹授权窗，仅刷新纪录时上报） */
+  async submitFriendRankScore(depthCm: number): Promise<ActionResult> {
+    if (!IS_XHS_BUILD) return { ok: false, message: '非小红书环境' };
+    const miniTool = getMiniTool();
+    if (!miniTool || typeof miniTool.setImRankData !== 'function' || !this.isVersionSupported(MIN_VER_IM_RANK)) {
+      return { ok: false, message: '当前版本暂不支持好友榜' };
+    }
+    const score = clampScore(depthCm);
+    if (score === null || score <= this.lastFriendBest) {
+      return { ok: false, message: '未刷新好友榜纪录' };
+    }
+    try {
+      await miniTool.setImRankData({ dataType: 0, value: String(score) });
+      this.lastFriendBest = score;
+      return { ok: true, message: '已上报好友榜' };
+    } catch (err) {
+      return { ok: false, errCode: extractErrCode(err), message: '好友榜暂未同步' };
+    }
+  }
+
+  /** 小红书 9.61+ 拉起平台原生好友榜半层（自带互关好友真实头像与成绩） */
+  async openFriendRankList(): Promise<ActionResult> {
+    if (!IS_XHS_BUILD) return { ok: false, message: '仅小红书端支持好友榜' };
+    const miniTool = getMiniTool();
+    if (!miniTool || typeof miniTool.getImRankList !== 'function' || !this.isVersionSupported(MIN_VER_IM_RANK)) {
+      return { ok: false, message: '请升级小红书至 9.61+' };
+    }
+    if (this.friendRankOpening) return { ok: true, message: '正在打开…' };
+    this.friendRankOpening = true;
+    try {
+      await miniTool.getImRankList({
+        dataType: 0,
+        rankType: 'all',
+        relationType: 'friend',
+        rankTitle: '官场好友榜',
+        suffix: 'cm',
+      });
+      return { ok: true, message: '已唤起好友榜' };
+    } catch (err) {
+      return { ok: false, errCode: extractErrCode(err), message: '暂未开启，请稍后重试' };
+    } finally {
+      window.setTimeout(() => {
+        this.friendRankOpening = false;
+      }, 800);
     }
   }
 
